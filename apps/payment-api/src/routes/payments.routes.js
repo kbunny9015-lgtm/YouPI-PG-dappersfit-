@@ -338,28 +338,9 @@ export function registerPaymentRoutes(server, ctx) {
       return;
     }
 
-    // Check if customer already has an active payment session on another device (CASE 3)
+    // When a customer initiates a fresh order from the storefront (including from another device),
+    // auto-cancel their previous abandoned INITIATED/QUEUED/ACTIVE sessions so checkout never fails with 409 or queues behind itself.
     if (customerId && ctx.sessionRepo) {
-      const activeForCust = ctx.sessionRepo.findActiveForCustomer ? ctx.sessionRepo.findActiveForCustomer(customerId) : null;
-      if (activeForCust) {
-        if (activeForCust.deviceId && (!deviceId || deviceId !== activeForCust.deviceId)) {
-          HttpServer.json(res, 409, {
-            error: 'DUPLICATE_SESSION_DETECTED',
-            code: 'DEVICE_SESSION_MISMATCH',
-            session_id: activeForCust.id,
-            activeSession: {
-              paymentId: activeForCust.id,
-              orderId: activeForCust.orderId,
-              amount: toRupeesString(activeForCust.amountPaise)
-            },
-            action: 'END_SESSION_AND_CREATE_NEW',
-            message: 'This customer already has an active payment session on another device. For security reasons, this session cannot be continued from this device.'
-          });
-          return;
-        }
-      }
-
-      // Auto-cancel this same customer's previous abandoned INITIATED/QUEUED/ACTIVE sessions so retrying checkout never queues behind itself
       if (!isCounterPayment && ctx.db) {
         try {
           const prevSessions = ctx.db.query(`
