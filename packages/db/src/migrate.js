@@ -74,10 +74,10 @@ export function runMigrations(targetDb) {
     const hasSessions = db.query ? db.queryOne("SELECT count(*) as count FROM sqlite_master WHERE type='table' AND name='payment_sessions'") : null;
     if (hasSessions && Number(hasSessions.count) > 0) {
       const conflicts = db.query(`
-        SELECT receiving_account_id, COUNT(*) as active_count
+        SELECT receiving_account_id, amount_paise, COUNT(*) as active_count
         FROM payment_sessions
         WHERE status IN ('ACTIVE', 'PROCESSING')
-        GROUP BY receiving_account_id
+        GROUP BY receiving_account_id, amount_paise
         HAVING COUNT(*) > 1
       `);
       if (conflicts && conflicts.length > 0) {
@@ -126,7 +126,10 @@ export function runMigrations(targetDb) {
   try { db.exec("ALTER TABLE payment_sessions ADD COLUMN verification_tag TEXT DEFAULT 'UNVERIFIED';"); } catch {}
   try { db.exec("ALTER TABLE payment_sessions ADD COLUMN attempt_id TEXT;"); } catch {}
   try { db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_single_active_session_per_order ON payment_sessions (merchant_id, order_id) WHERE status NOT IN ('FAILED', 'EXPIRED', 'CANCELLED');"); } catch {}
-  try { db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_one_slot_per_receiving_account ON payment_sessions (receiving_account_id) WHERE status IN ('ACTIVE', 'PROCESSING') AND receiving_account_id IS NOT NULL;"); } catch {}
+  // Upgrade slot uniqueness from (receiving_account_id) to (receiving_account_id, amount_paise)
+  // so multiple buyers can pay simultaneously via Unique-Paise (+0.01..+0.99) without DB constraint conflicts.
+  try { db.exec("DROP INDEX IF EXISTS idx_one_slot_per_receiving_account;"); } catch {}
+  try { db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_one_slot_per_receiving_account ON payment_sessions (receiving_account_id, amount_paise) WHERE status IN ('ACTIVE', 'PROCESSING') AND receiving_account_id IS NOT NULL;"); } catch {}
   try { db.exec("CREATE INDEX IF NOT EXISTS idx_payment_sessions_order ON payment_sessions (merchant_id, order_id, created_at);"); } catch {}
   try { db.exec("CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_retry ON webhook_deliveries (is_successful, next_retry_at);"); } catch {}
   try { db.exec("ALTER TABLE payment_receiving_accounts ADD COLUMN is_merchant_enabled INTEGER NOT NULL DEFAULT 1;"); } catch {}

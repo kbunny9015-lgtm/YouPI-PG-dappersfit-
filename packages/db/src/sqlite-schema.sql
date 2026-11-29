@@ -141,7 +141,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_single_active_session_per_order
 -- session per receiving account may occupy the slot (ACTIVE or PROCESSING) at any time.
 -- Concurrent writers are rejected by the engine instead of relying on lock contention.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_one_slot_per_receiving_account
-  ON payment_sessions (receiving_account_id)
+  ON payment_sessions (receiving_account_id, amount_paise)
   WHERE status IN ('ACTIVE', 'PROCESSING') AND receiving_account_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_payment_sessions_attributed_obs
   ON payment_sessions (attributed_observation_id)

@@ -138,7 +138,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_single_active_session_per_order
   ON payment_sessions (merchant_id, order_id)
   WHERE status NOT IN ('FAILED', 'EXPIRED', 'CANCELLED');
 CREATE UNIQUE INDEX IF NOT EXISTS idx_one_slot_per_receiving_account
-  ON payment_sessions (receiving_account_id)
+  ON payment_sessions (receiving_account_id, amount_paise)
   WHERE status IN ('ACTIVE', 'PROCESSING') AND receiving_account_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_payment_sessions_attributed_obs
   ON payment_sessions (attributed_observation_id)
