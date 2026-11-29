@@ -2,6 +2,7 @@ import { HttpServer } from '../server.js';
 import { toRupeesString, buildUpiUri, PaymentStatus, PaymentMethod, UPI_PROVIDERS, isInternalServiceRequest, isValidTransition, getObserverToken } from '@youpi/common';
 import { validateSessionDeviceAccess, verifyRegisteredDeviceCredentials } from '@youpi/core';
 import { isAdminRequest, isPaymentOwner } from '../auth-guard.js';
+import { activateParallelUpiSession } from '../utils/parallel-upi.js';
 
 const CLOSED_CHECKOUT_STATES = [
   PaymentStatus.SUCCESS,
@@ -886,7 +887,7 @@ export function registerCheckoutRoutes(server, ctx) {
     let queueResult = { status: session.status, queuePosition: session.queuePosition, expiresAt: session.expiresAt };
     const targetAccountId = session.receivingAccountId || ctx.accountRepo?.findActiveForMerchant(session.merchantId)?.id || session.metadata?.receivingAccountSnapshot?.id;
     if (!hasActiveSessionConflict && session.status === PaymentStatus.INITIATED && targetAccountId) {
-      queueResult = ctx.queueEngine.enqueueOrActivate(session.id, targetAccountId, ctx.timingEngine?.activeDurationMs || 300000);
+      queueResult = activateParallelUpiSession(ctx, session, targetAccountId, ctx.timingEngine?.activeDurationMs || 300000);
       if (queueResult.expiresAt) {
         ctx.timingEngine.startActiveTimer(session.id, queueResult.expiresAt);
       }
@@ -1021,7 +1022,7 @@ export function registerCheckoutRoutes(server, ctx) {
     // Now activate current session immediately on the newly freed slot
     let queueResult = { status: session.status, queuePosition: session.queuePosition, expiresAt: session.expiresAt };
     if (targetAccountId) {
-      queueResult = ctx.queueEngine.enqueueOrActivate(session.id, targetAccountId, ctx.timingEngine?.activeDurationMs || 300000);
+      queueResult = activateParallelUpiSession(ctx, session, targetAccountId, ctx.timingEngine?.activeDurationMs || 300000);
       if (queueResult.expiresAt) {
         ctx.timingEngine.startActiveTimer(session.id, queueResult.expiresAt);
       }
@@ -1340,7 +1341,7 @@ export function registerCheckoutRoutes(server, ctx) {
       // Re-resolve active receiving account and enqueue/activate into UPI queue
       const receivingAccount = ctx.accountRepo.findActiveForMerchant(session.merchantId);
       if (receivingAccount) {
-        const queueResult = ctx.queueEngine.enqueueOrActivate(session.id, receivingAccount.id);
+        const queueResult = activateParallelUpiSession(ctx, session, receivingAccount.id);
         updates += `, receiving_account_id = ?, status = ?, queue_position = ?, expires_at = ?`;
         updateParams.push(
           receivingAccount.id,
@@ -2059,7 +2060,7 @@ export function registerCheckoutRoutes(server, ctx) {
     // 7. Enqueue or activate new session if UPI
     let queueResult = { status: newSession.status, queuePosition: 0, expiresAt: null };
     if (newSession.receivingAccountId && (String(newSession.method).toUpperCase() === 'UPI' || !newSession.method)) {
-      queueResult = ctx.queueEngine.enqueueOrActivate(newSession.id, newSession.receivingAccountId, ctx.timingEngine?.activeDurationMs || 300000);
+      queueResult = activateParallelUpiSession(ctx, newSession, newSession.receivingAccountId, ctx.timingEngine?.activeDurationMs || 300000);
       if (queueResult.expiresAt && ctx.timingEngine) {
         ctx.timingEngine.startActiveTimer(newSession.id, queueResult.expiresAt);
       }
