@@ -1874,7 +1874,9 @@ export function registerCheckoutRoutes(server, ctx) {
       return;
     }
 
-    if (authenticatedCustomerId && sourceSession?.customerId && sourceSession.customerId !== authenticatedCustomerId) {
+    const isSourceTerminal = sourceSession && [PaymentStatus.EXPIRED, PaymentStatus.FAILED, PaymentStatus.CANCELLED].includes(sourceSession.status);
+
+    if (!isSourceTerminal && authenticatedCustomerId && sourceSession?.customerId && sourceSession.customerId !== authenticatedCustomerId) {
       HttpServer.json(res, 403, {
         error: 'CUSTOMER_MISMATCH',
         message: 'Authenticated customer does not match the payment session owner.'
@@ -1882,7 +1884,7 @@ export function registerCheckoutRoutes(server, ctx) {
       return;
     }
 
-    const customerId = authenticatedCustomerId || sourceSession?.customerId || targetSession.customerId || null;
+    const customerId = (isSourceTerminal ? sourceSession?.customerId : authenticatedCustomerId) || sourceSession?.customerId || targetSession.customerId || null;
 
     // 1. Identify ALL sessions on old/other devices that must be cancelled (excluding PROCESSING and terminal states)
     const NON_CANCELLABLE_STATES = [
